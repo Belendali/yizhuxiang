@@ -371,6 +371,7 @@ applyLang();
 // holding: the "action" button (mouse/touch held, or Space/E/Enter held).
 // keys: movement keys currently down.
 let holding = false;
+let runHold = false, lastUp = -1e4;
 let tapQueued = false;
 const keys = new Set();
 let camYaw = 0;      // 0 = camera behind the traveler looking toward -Z
@@ -397,6 +398,7 @@ window.addEventListener('pointermove', trackPtr, true);
 window.addEventListener('pointerdown', (e) => {
   if (AUTO_SHOTS.has(state)) return;
   holding = true; tapQueued = true; pointerDown = true;
+  runHold = e.timeStamp - lastUp < 350; // tap, then press and hold: walk fast (phones have no Shift)
   lastPX = e.clientX; lastPY = e.clientY;
   // Desktop: capture the mouse for free look once the journey has begun.
   if (!isMobile && !locked() && (state === 'title' || FREE_STATES.has(state)) && canvas.requestPointerLock) {
@@ -411,7 +413,7 @@ window.addEventListener('pointermove', (e) => {
     lastPX = e.clientX; lastPY = e.clientY;
   }
 });
-const up = () => { holding = false; pointerDown = false; };
+const up = (e) => { holding = false; pointerDown = false; runHold = false; if (e && e.type === 'pointerup') lastUp = e.timeStamp; };
 window.addEventListener('pointerup', up);
 window.addEventListener('pointercancel', up);
 window.addEventListener('blur', () => { up(); keys.clear(); });
@@ -447,7 +449,21 @@ function moveInput() {
   if (keys.has('KeyA') || keys.has('ArrowLeft')) s -= 1;
   // Holding the screen/mouse walks forward (phone-friendly).
   if (holding && f === 0 && s === 0) f = 1;
-  return { f, s, run: keys.has('ShiftLeft') || keys.has('ShiftRight') };
+  return { f, s, run: runHold || keys.has('ShiftLeft') || keys.has('ShiftRight') };
+}
+
+// First how to move; once the traveler is under way, how to go faster (Shift, or tap then hold).
+// It goes as soon as the player has done it, or after a few seconds.
+let walkedT = 0, ranT = 0, runHintT = 0;
+function guideMoving(sp, dt) {
+  if (sp < 0.3 || fired.has('runGuide')) return;
+  walkedT += dt;
+  if (moveInput().run) ranT += dt;
+  if (walkedT < 1.4) return;
+  fired.add('moved');
+  if (hintKey === 'move' || hintKey === '') hint(ranT > 0.8 ? '' : 'run');
+  if (hintKey === 'run') runHintT += dt;
+  if (ranT > 0.8 || runHintT > 7) { if (hintKey === 'run') hint(''); fired.add('runGuide'); }
 }
 
 // ---------------------------------------------------------------- state
@@ -465,7 +481,7 @@ const once = (key, fn) => { if (!fired.has(key)) { fired.add(key); fn(); } };
 const P = { x: 0, z: L.startZ, y: 0, yaw: 0, vx: 0, vz: 0 };
 const PI_ = { x: 0, z: INSIDE.startZ, yaw: 0, vx: 0, vz: 0 };
 
-const camPos = new THREE.Vector3(0, 7, 60);
+const camPos = new THREE.Vector3(0, 6.6, 51);
 const camLook = new THREE.Vector3(0, 6, -6);
 const wantPos = new THREE.Vector3();
 const wantLook = new THREE.Vector3();
@@ -710,7 +726,7 @@ function updateOutside(dt) {
 
   if (state === 'title') {
     const s = stateTime;
-    wantPos.set(Math.sin(s * 0.05) * 1.2, 6.2, 51);
+    wantPos.set(Math.sin(s * 0.05) * 1.2, 5.9, 43.5);
     wantLook.set(0, 5.6, -6);
     camLag = 1.5;
     if (stateTime > 1.2) once('title', () => titleEl.classList.add('show'));
@@ -759,11 +775,11 @@ function updateOutside(dt) {
 
   if (state === 'walk') {
     // a stretch of deep snow and headwind where the traveler is worn out
-    const tired = ss(P.z, 23, 26.5) * (1 - ss(P.z, 32.5, 35));
+    const tired = ss(P.z, 18, 20.5) * (1 - ss(P.z, 25, 27.5));
     walker.lean = 0.25 + tired * 0.55;
     // a steadier pace on the stairs, so the stride can find each tread
     const onStairs = Math.abs(P.x) < 2.4 && P.z < L.stairBottomZ + 0.4 && P.z > L.stairTopZ - 0.2;
-    const sp = stepBody(P, dt, { canStand: canStandOut, speed: lerp(2.0, 1.6, tired) * (onStairs ? 0.9 : 1), runMul: onStairs ? 1.4 : lerp(2.1, 1.7, tired) });
+    const sp = stepBody(P, dt, { canStand: canStandOut, speed: lerp(2.6, 2.1, tired) * (onStairs ? 0.8 : 1), runMul: onStairs ? 1.4 : lerp(1.75, 1.6, tired) });
     placeWalkerOut(dt);
     if (Math.abs(tired - windTired) > 0.04) { windTired = tired; sound.ambience({ wind: 0.55 + tired * 0.35 }); }
     const foot = walker.consumeStep();
@@ -775,17 +791,17 @@ function updateOutside(dt) {
         prints.add(new THREE.Vector3(P.x + Math.cos(P.yaw) * side, P.y + 0.015, P.z - Math.sin(P.yaw) * side), P.yaw);
       }
     }
-    if (sp > 0.3 && stateTime > 3) once('moved', () => setTimeout(() => { if (hintKey === 'move') hint(''); }, 3500));
+    guideMoving(sp, dt);
 
     // story beats, by how close the traveler has come
     // Vertical lines carry no punctuation; a full-width space is the pause.
     if (P.z < 35) once('l1', () => (lines.l1 = say('l1', 'v')));
-    if (P.z < 27) once('l1x', () => unsay(lines.l1));
-    if (P.z < 24) once('l2', () => (lines.l2 = say('l2', 'v left')));
-    if (P.z < 17) once('l2x', () => unsay(lines.l2));
-    if (P.z < 14.5) once('l3', () => (lines.l3 = say('l3', 'v')));
-    if (P.z < 9) once('l4', () => (lines.l4 = say('l4', 'v left')));
-    if (P.z < 2.4) once('l34x', () => { unsay(lines.l3); unsay(lines.l4); });
+    // (each also stays long enough to read, however fast the traveler goes)
+    if (P.z < 23) once('l1x', () => after(1, () => unsay(lines.l1)));
+    if (P.z < 22) once('l2', () => { lines.l2 = say('l2', 'v left'); after(3.4, () => unsay(lines.l2)); });
+    if (P.z < 13.5 && !(lines.l1 && !lines.l1.dataset.gone)) once('l3', () => (lines.l3 = say('l3', 'v')));
+    if (P.z < 8.5) once('l4', () => (lines.l4 = say('l4', 'v left')));
+    if (P.z < L.stairTopZ) once('l34x', () => { unsay(lines.l3); unsay(lines.l4); });
 
     // camera: free orbit around the traveler
     tmp.set(P.x, camY + 1.9, P.z);
@@ -1284,6 +1300,7 @@ function updateValley(dt) {
     placeWalkerOut(dt);
     if (walker.consumeStep() && sp > 0.2) sound.step(true);
     if (sp > 0.3 && stateTime > 2) once('v-moved', () => setTimeout(() => { if (hintKey === 'move') hint(''); }, 3000));
+    if (state === 'valley' && stateTime > 2) guideMoving(sp, dt);
     orbit(tmp, portrait ? 6.4 : 5.6, null);
     wantPos.y = Math.max(wantPos.y, valleyHeight(wantPos.x, wantPos.z) + 0.5);
     camLag = lerp(0.6, 0.18, ss(stateTime, 0, 2));
@@ -1962,7 +1979,7 @@ window.__game = {
     if (target === 'talk2') { fired.add('visited'); quietComplete(); enterInside(); PI_.x = 0; PI_.z = INSIDE.stopZ + 0.3; PI_.yaw = 0; camPos.copy(EYE_ALTAR); setState('settle'); }
     if (target === 'door') { P.x = 0; P.z = DOOR.y + 0.6; P.yaw = 0; placeWalkerOut(); setState('walk'); }
     if (target === 'intro') { setState('title'); stateTime = 2; tapQueued = true; }
-    if (target === 'trudge') { P.x = 0; P.z = 34; P.yaw = 0; placeWalkerOut(); setState('walk'); }
+    if (target === 'trudge') { P.x = 0; P.z = 27; P.yaw = 0; placeWalkerOut(); setState('walk'); }
     if (target === 'stairs') { P.x = 0; P.z = L.stairBottomZ + 1.2; P.yaw = 0; placeWalkerOut(); setState('walk'); }
     if (target === 'inside') { enterInside(); }
     if (target === 'walkin') { enterInside(); stateTime = 99; }

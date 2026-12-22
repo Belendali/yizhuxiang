@@ -13,8 +13,9 @@ Then open http://localhost:8000. It needs to be served over http because ES modu
 
 ## Controls
 
-- Desktop: WASD / arrow keys to move, Shift to run, mouse to look. The first click captures the mouse; Esc releases it.
-- Phone: hold to walk forward, drag to turn.
+- Desktop: WASD / arrow keys to move, hold Shift to go faster, mouse to look. The first click captures the mouse; Esc releases it.
+- Phone: hold to walk forward, drag to turn; tap, then hold, to go faster.
+- The first hint teaches moving; once the traveler is under way a second one teaches going faster (`guideMoving` in `src/main.js`), and leaves as soon as the player has done it.
 - E / click / tap: push the door (when standing at it), take a stick of incense, offer it.
 - Hold E / mouse / screen at the altar: light the incense from the candle.
 - Top-right icons: globe = language (中文 / English / 日本語), note = music on/off. Keys: L cycles language, M toggles music (these also work while the mouse is captured). Both choices are remembered.
@@ -49,7 +50,7 @@ Spots and dialogue live in `src/main.js` (`spots`, `TALK_FIRST`, `TALK_AFTER`); 
 ## Camera
 
 - Opening: after "Set out", an 11 s shot with letterbox bars brings the player in. It comes down out of the storm, passes the traveler to a close look under the hat, then goes over the shoulder to the temple far ahead, and ends exactly on the follow camera. Moving or tapping after 2 s skips it. From then on the camera is the player's; the game never takes it over while they walk.
-- Snow: between z ≈ 33 and 26 the traveler is worn out: slower, leaning into the wind, louder wind. The camera stays the player's.
+- Snow: between z ≈ 27 and 18 the traveler is worn out: slower, leaning into the wind, louder wind. The camera stays the player's.
 - Stairs: the body follows the feet (`actor.feet`), so neither foot sinks into a tread.
 - Entering the hall: about 8 s looking around through the traveler's eyes (pillars and window light, beams, the other side, then the Buddha). Moving or tapping after 2.6 s skips it, and the view then draws back to the follow camera.
 - At the altar everything is first person: the stick is held just below the view, lighting leans in to the candle, offering leans in to the burner. At bedtime the gaze turns from the Buddha to the daybed, then (after the thank-you) walks over and lies down, facing the altar.

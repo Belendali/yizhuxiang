@@ -6,7 +6,7 @@ import { propModel, materialsOf, instancesFromModel } from './models.js';
 
 // World layout (meters). Traveler walks from +Z toward the temple at -Z.
 export const LAYOUT = {
-  startZ: 40,
+  startZ: 32,
   stairBottomZ: 4.3,
   stairTopZ: -0.7,
   stairRise: 0.3,
